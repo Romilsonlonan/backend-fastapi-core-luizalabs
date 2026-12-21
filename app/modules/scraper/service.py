@@ -15,72 +15,54 @@ class ScraperService:
             "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
         }
 
-    async def scrape_club_players(self, espn_url: str, club_id: int):
-        logger.info(f"Iniciando scraping robusto | clube={club_id} | url={espn_url}")
-        
-        try:
-            response = requests.get(espn_url, headers=self.headers, timeout=30)
-            response.raise_for_status()
-            response.encoding = response.apparent_encoding
-        except Exception as e:
-            logger.error(f"Erro ao acessar ESPN: {e}")
-            raise InfrastructureException(f"Erro ao acessar a ESPN: {str(e)}")
+    async def scrape_club_players(self, espn_url: str, club_id: int, season: Optional[int] = None):
+        """Importa o elenco do clube via API JSON pública da ESPN (com fallback HTML)."""
+        from ...config import settings
+        from .seasons import (
+            ESPN_LEAGUE_CODE,
+            ESPN_TEAM_ROSTER_API_TEMPLATE,
+            extract_espn_team_id,
+        )
 
-        soup = BeautifulSoup(response.text, "html.parser")
-        tables = soup.find_all("table", class_=lambda x: x and "Table" in x)
-        
-        if not tables:
-            raise DomainException("Nenhum dado de atleta encontrado na página da ESPN.")
+        target_season = season if season is not None else settings.DEFAULT_SEASON
+        team_id = extract_espn_team_id(espn_url)
+        logger.info(
+            f"Iniciando importação de elenco | clube={club_id} | team_id={team_id} | temporada={target_season}"
+        )
 
         accumulated_players: dict[tuple[str, bool], dict] = {}
 
-        for table in tables:
-            headers = [th.text.strip().upper() for th in table.find_all("th")]
-            
-            # Normalização de headers para lidar com duplicatas (como 'P') e variações
-            header_map = {}
-            for i, h in enumerate(headers):
-                if h == "P":
-                    if i < 6: h = "WT" # Peso
-                    else: h = "J"     # Jogos
-                
-                mapping = {
-                    "IDADE": "AGE", "ALT": "HT", "NAC": "NAT", "SB": "SUB",
-                    "S": "SAVES", "D": "SAVES", "GC": "GA", "GS": "GA",
-                    "CA": "YC", "CV": "RC", "SH": "TC", "SO": "CG",
-                    "ST": "CG", "A": "AST", "G": "GLS"
-                }
-                normalized_h = mapping.get(h, h)
-                if normalized_h not in header_map:
-                    header_map[normalized_h] = i
-            
-            rows = table.find("tbody").find_all("tr") if table.find("tbody") else table.find_all("tr")[1:]
-            
-            # Identifica se é tabela de goleiros
-            is_goalkeeper_table = any(h in headers for h in ["GS", "SAVES", "D", "GOLS SOFRIDOS", "S", "GC"])
+        if team_id:
+            api_url = ESPN_TEAM_ROSTER_API_TEMPLATE.format(
+                league=ESPN_LEAGUE_CODE,
+                team_id=team_id,
+                season=target_season,
+            )
+            try:
+                response = requests.get(api_url, headers=self.headers, timeout=20)
+                response.raise_for_status()
+                payload = response.json()
+                accumulated_players = self._parse_roster_from_api(payload)
+            except (requests.RequestException, ValueError) as e:
+                logger.error(f"Erro ao acessar API de elenco da ESPN ({api_url}): {e}")
+                raise InfrastructureException(f"Erro ao acessar a ESPN: {str(e)}")
 
-            for row in rows:
-                player_data = self._extract_player_from_row(row, is_goalkeeper_table, header_map)
-                if player_data:
-                    key = (player_data["name"], player_data["position"] == "Goleiro")
-                    if key not in accumulated_players:
-                        accumulated_players[key] = player_data
-                    else:
-                        # Merge data
-                        for k, v in player_data.items():
-                            if v not in [0, 0.0, "0", "N/A", None]:
-                                accumulated_players[key][k] = v
+        if not accumulated_players:
+            raise DomainException(
+                f"Nenhum dado de atleta encontrado na ESPN para a temporada {target_season}."
+            )
 
         new_count = 0
         updated_count = 0
 
         for (name, is_gk), data in accumulated_players.items():
             data["club_id"] = club_id
+            data["season"] = target_season
             if is_gk:
                 is_new = self._save_goalkeeper(data)
             else:
                 is_new = self._save_field_player(data)
-            
+
             if is_new:
                 new_count += 1
             else:
@@ -89,14 +71,139 @@ class ScraperService:
         return {
             "new_count": new_count,
             "updated_count": updated_count,
-            "total_count": len(accumulated_players)
+            "total_count": len(accumulated_players),
+            "season": target_season,
         }
+
+    def _parse_roster_from_api(self, payload: dict) -> dict[tuple[str, bool], dict]:
+        """Converte o payload JSON oficial do elenco da ESPN em atletas normalizados."""
+        position_map = {
+            "goalkeeper": "Goleiro",
+            "gk": "Goleiro",
+            "g": "Goleiro",
+            "defender": "Defensor",
+            "d": "Defensor",
+            "midfielder": "Meio-Campista",
+            "m": "Meio-Campista",
+            "forward": "Atacante",
+            "f": "Atacante",
+            "a": "Atacante",
+        }
+
+        athletes = payload.get("athletes") or []
+        parsed: dict[tuple[str, bool], dict] = {}
+
+        for athlete in athletes:
+            name = (
+                athlete.get("fullName")
+                or athlete.get("displayName")
+                or athlete.get("shortName")
+                or ""
+            ).strip()
+            if not name:
+                continue
+
+            pos_obj = athlete.get("position") or {}
+            pos_raw = (
+                pos_obj.get("displayName")
+                or pos_obj.get("name")
+                or pos_obj.get("abbreviation")
+                or ""
+            ).strip()
+            normalized_pos = position_map.get(pos_raw.lower(), pos_raw or "Jogador")
+            is_gk = normalized_pos == "Goleiro"
+
+            # Altura em metros (ESPN envia em polegadas no campo numérico `height`)
+            height_m = 0.0
+            raw_height = athlete.get("height")
+            if raw_height:
+                try:
+                    height_m = round(float(raw_height) * 0.0254, 2)
+                except (ValueError, TypeError):
+                    height_m = 0.0
+
+            # Peso em kg (ESPN envia em libras no campo numérico `weight`)
+            weight_kg = 0.0
+            raw_weight = athlete.get("weight")
+            if raw_weight:
+                try:
+                    weight_kg = round(float(raw_weight) * 0.453592, 1)
+                except (ValueError, TypeError):
+                    weight_kg = 0.0
+
+            nationality = (
+                athlete.get("citizenship")
+                or (athlete.get("citizenshipCountry") or {}).get("abbreviation")
+                or "N/A"
+            )
+
+            # Achata todas as estatísticas do atleta
+            stats_flat: dict[str, float] = {}
+            categories = (
+                (athlete.get("statistics") or {})
+                .get("splits", {})
+                .get("categories", [])
+            )
+            for cat in categories:
+                for st in cat.get("stats", []):
+                    st_name = st.get("name")
+                    if st_name:
+                        try:
+                            stats_flat[st_name] = float(st.get("value", 0) or 0)
+                        except (ValueError, TypeError):
+                            stats_flat[st_name] = 0.0
+
+            def _stat(key: str) -> int:
+                return int(round(stats_flat.get(key, 0.0)))
+
+            headshot = athlete.get("headshot")
+            photo_url = headshot.get("href") if isinstance(headshot, dict) else None
+
+            base_data: dict = {
+                "name": name,
+                "age": int(athlete.get("age") or 0),
+                "height": height_m,
+                "weight": weight_kg,
+                "nationality": str(nationality).strip() or "N/A",
+                "photo_url": photo_url,
+                "games": _stat("appearances"),
+                "substitutions": _stat("subIns"),
+            }
+
+            if is_gk:
+                base_data.update({
+                    "position": "Goleiro",
+                    "saves": _stat("saves"),
+                    "goals_conceded": _stat("goalsConceded"),
+                    "assists": _stat("goalAssists"),
+                    "fouls_committed": _stat("foulsCommitted"),
+                    "fouls_suffered": _stat("foulsSuffered"),
+                    "yellow_cards": _stat("yellowCards"),
+                    "red_cards": _stat("redCards"),
+                })
+            else:
+                base_data.update({
+                    "position": normalized_pos,
+                    "goals": _stat("totalGoals"),
+                    "assists": _stat("goalAssists"),
+                    "total_shots": _stat("totalShots"),
+                    "shots_on_goal": _stat("shotsOnTarget"),
+                    "fouls_committed": _stat("foulsCommitted"),
+                    "fouls_suffered": _stat("foulsSuffered"),
+                    "yellow_cards": _stat("yellowCards"),
+                    "red_cards": _stat("redCards"),
+                })
+
+            parsed[(name, is_gk)] = base_data
+
+        return parsed
 
     def _save_goalkeeper(self, data: dict) -> bool:
         from ... import models
         existing = self.athlete_repository.db.query(models.Goalkeeper).filter(
             models.Goalkeeper.name == data["name"],
-            models.Goalkeeper.club_id == data["club_id"]
+            models.Goalkeeper.club_id == data["club_id"],
+            models.Goalkeeper.season == data.get("season", 2026),
         ).first()
         
         is_new = False
@@ -115,7 +222,8 @@ class ScraperService:
         from ... import models
         existing = self.athlete_repository.db.query(models.FieldPlayer).filter(
             models.FieldPlayer.name == data["name"],
-            models.FieldPlayer.club_id == data["club_id"]
+            models.FieldPlayer.club_id == data["club_id"],
+            models.FieldPlayer.season == data.get("season", 2026),
         ).first()
         
         is_new = False

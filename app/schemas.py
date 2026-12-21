@@ -223,6 +223,8 @@ class AthleteResponseBase(BaseModel):
     height: Optional[float]
     weight: Optional[float]
     nationality: Optional[str]
+    photo_url: Optional[str] = None
+    season: Optional[int] = 2026
     games: Optional[int]
     substitutions: Optional[int]
     assists: Optional[int]
