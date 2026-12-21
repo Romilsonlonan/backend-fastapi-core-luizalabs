@@ -1,9 +1,9 @@
-from sqlalchemy.orm import Session
-from .. import crud_modules as crud
-from ..crud_modules.seed_data import seed_appointment_data
 from ..config import settings
 from ..security import get_password_hash
 from ..dependencies import get_db
+from ..core.container import DIContainer
+from ..modules.appointments.repository import AppointmentRepository
+
 
 def initialize_data():
     """
@@ -12,13 +12,13 @@ def initialize_data():
     db_gen = get_db()
     db = next(db_gen)
     try:
-        crud.create_admin_user_if_not_exists(
-            db,
-            settings.ADMIN_EMAIL,
-            settings.ADMIN_PASSWORD,
-            settings.ADMIN_NAME,
-            get_password_hash,
+        user_service = DIContainer.get_user_service(db)
+        user_service.repository.get_or_create_admin(
+            email=settings.ADMIN_EMAIL,
+            name=settings.ADMIN_NAME,
+            hashed_password=get_password_hash(settings.ADMIN_PASSWORD),
         )
-        seed_appointment_data(db)
+
+        AppointmentRepository(db).seed_initial_data()
     finally:
         db.close()

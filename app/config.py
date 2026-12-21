@@ -1,46 +1,97 @@
-import os
+"""
+Configurações da aplicação via variáveis de ambiente.
+Utiliza pydantic-settings para validação automática.
+"""
 from typing import List
-
-from dotenv import load_dotenv
-from pydantic_settings import BaseSettings
-
-load_dotenv()
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    # =========================================================
+    # 🗄️ Banco de Dados
+    # =========================================================
+    # SQLite para dev local: sqlite:///./sql_app.db
+    # PostgreSQL para produção: postgresql://user:pass@host/db
     DATABASE_URL: str = 'sqlite:///./sql_app.db'
+
+    # =========================================================
+    # 🔐 Autenticação JWT
+    # =========================================================
     SECRET_KEY: str
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440 # 24 hours
+    ALGORITHM: str = 'HS256'
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 1440  # 24h
+
+    # =========================================================
+    # 👤 Admin Inicial
+    # =========================================================
     ADMIN_EMAIL: str
     ADMIN_PASSWORD: str
-    ADMIN_NAME: str
-    STRIPE_SECRET_KEY: str = os.getenv("STRIPE_SECRET_KEY", "")
-    STRIPE_WEBHOOK_SECRET: str = os.getenv("STRIPE_WEBHOOK_SECRET", "")
-    CORS_ORIGINS: str = os.getenv("CORS_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000,http://localhost:9002,http://localhost:3000")
+    ADMIN_NAME: str = 'Admin'
 
-    # =====================================================
-    # 🔐 Forgot/Reset Password
-    # =====================================================
-    FRONTEND_BASE_URL: str = os.getenv("FRONTEND_BASE_URL", "http://localhost:9002")
-    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = int(os.getenv("PASSWORD_RESET_TOKEN_EXPIRE_MINUTES", "15"))
+    # =========================================================
+    # 🌍 CORS
+    # =========================================================
+    CORS_ORIGINS: str = (
+        'http://localhost,http://localhost:3000,'
+        'http://localhost:9002,http://127.0.0.1:3000'
+    )
 
-    # =====================================================
-    # ✉️ SMTP (ex.: Gmail SMTP)
-    # =====================================================
-    SMTP_HOST: str = os.getenv("SMTP_HOST", "")
-    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "465"))
-    SMTP_USERNAME: str = os.getenv("SMTP_USERNAME", "")
-    SMTP_PASSWORD: str = os.getenv("SMTP_PASSWORD", "")
-    SMTP_FROM: str = os.getenv("SMTP_FROM", "")
-    SMTP_USE_SSL: bool = os.getenv("SMTP_USE_SSL", "true").lower() == "true"
+    # =========================================================
+    # 🔗 URLs do sistema
+    # =========================================================
+    FRONTEND_BASE_URL: str = 'http://localhost:3000'
 
+    # =========================================================
+    # 🔑 Reset de Senha
+    # =========================================================
+    PASSWORD_RESET_TOKEN_EXPIRE_MINUTES: int = 15
+
+    # =========================================================
+    # ✉️ SMTP (Email)
+    # =========================================================
+    SMTP_HOST: str = ''
+    SMTP_PORT: int = 465
+    SMTP_USERNAME: str = ''
+    SMTP_PASSWORD: str = ''
+    SMTP_FROM: str = ''
+    SMTP_USE_SSL: bool = True
+
+    # =========================================================
+    # 💳 Stripe (Pagamentos)
+    # =========================================================
+    STRIPE_SECRET_KEY: str = ''
+    STRIPE_WEBHOOK_SECRET: str = ''
+
+    # =========================================================
+    # 📋 Ambiente
+    # =========================================================
+    ENV: str = 'development'
+    LOG_LEVEL: str = 'INFO'
+    DEFAULT_SEASON: int = 2026
+
+    # =========================================================
+    # ⚙️ Propriedades computadas
+    # =========================================================
     @property
     def cors_origins_list(self) -> List[str]:
-        return [origin.strip() for origin in self.CORS_ORIGINS.split(',') if origin.strip()]
+        """Retorna CORS_ORIGINS como lista de strings."""
+        return [o.strip() for o in self.CORS_ORIGINS.split(',') if o.strip()]
 
-    class Config:
-        env_file = '.env'
+    @property
+    def is_sqlite(self) -> bool:
+        """Verifica se o banco é SQLite."""
+        return self.DATABASE_URL.startswith('sqlite')
+
+    @property
+    def is_production(self) -> bool:
+        return self.ENV.lower() == 'production'
+
+    model_config = SettingsConfigDict(
+        env_file='.env',
+        env_file_encoding='utf-8',
+        case_sensitive=True,
+        extra='ignore',  # Ignora variáveis extras no .env
+    )
 
 
 settings = Settings()
