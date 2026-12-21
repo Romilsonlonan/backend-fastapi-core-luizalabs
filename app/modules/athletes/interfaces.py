@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from typing import List, Optional, Union
+from typing import Any, Dict, List, Optional, Union
 from ... import models
 
 class IAthleteRepository(ABC):
@@ -49,4 +49,16 @@ class IAthleteRepository(ABC):
 
     @abstractmethod
     def count_total_athletes(self) -> int:
+        pass
+
+    @abstractmethod
+    def get_top_players_by_statistic(self, limit: int, statistic: Optional[str], club_id: Optional[int]) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
+        pass
+
+    @abstractmethod
+    def get_top_players_by_age(self, limit: int, age_filter: str, club_id: Optional[int]) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
+        pass
+
+    @abstractmethod
+    def get_athletes_with_health_data(self, skip: int, limit: int) -> List[Dict[str, Any]]:
         pass

@@ -51,6 +51,15 @@ class AthleteService:
     def get_total_athletes_count(self) -> int:
         return self.repository.count_total_athletes()
 
+    def get_top_players_by_statistic(self, limit: int = 7, statistic: Optional[str] = None, club_id: Optional[int] = None):
+        return self.repository.get_top_players_by_statistic(limit, statistic, club_id)
+
+    def get_top_players_by_age(self, limit: int = 7, age_filter: str = 'oldest', club_id: Optional[int] = None):
+        return self.repository.get_top_players_by_age(limit, age_filter, club_id)
+
+    def get_athletes_with_health_data(self, skip: int = 0, limit: int = 100):
+        return self.repository.get_athletes_with_health_data(skip, limit)
+
     def _get_athlete(self, athlete_id: int, is_goalkeeper: bool):
         if is_goalkeeper:
             athlete = self.repository.get_goalkeeper_by_id(athlete_id)

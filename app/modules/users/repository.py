@@ -64,3 +64,32 @@ class UserRepository(IUserRepository):
         self.db.commit()
         self.db.refresh(reset_token)
         return reset_token
+
+    def update_subscription(self, user_id: int, status: str):
+        db_user = self.get_by_id(user_id)
+        if db_user:
+            db_user.subscription_status = status
+            self.db.commit()
+            self.db.refresh(db_user)
+        return db_user
+
+    def get_or_create_admin(
+        self, email: str, name: str, hashed_password: str, profession: str = "Administrador"
+    ) -> models.User:
+        email_lower = email.lower()
+        db_user = self.get_by_email(email_lower)
+        if not db_user:
+            db_user = models.User(
+                name=name,
+                email=email_lower,
+                hashed_password=hashed_password,
+                subscription_status="premium",
+                profession=profession,
+            )
+            self.db.add(db_user)
+            self.db.commit()
+            self.db.refresh(db_user)
+            print(f"Usuário administrador '{email_lower}' criado.")
+        else:
+            print(f"Usuário administrador '{email_lower}' já existe.")
+        return db_user
