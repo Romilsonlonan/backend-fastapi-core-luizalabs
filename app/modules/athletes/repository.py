@@ -53,15 +53,17 @@ class AthleteRepository(IAthleteRepository):
             return True
         return False
 
-    def get_top_goal_scorers(self, limit: int, position: Optional[str], club_id: Optional[int]) -> List[models.FieldPlayer]:
+    def get_top_goal_scorers(self, limit: int, position: Optional[str], club_id: Optional[int], season: Optional[int] = None) -> List[models.FieldPlayer]:
         query = self.db.query(models.FieldPlayer).filter(models.FieldPlayer.goals > 0)
         if position:
             query = query.filter(models.FieldPlayer.position == position)
         if club_id:
             query = query.filter(models.FieldPlayer.club_id == club_id)
+        if season is not None:
+            query = query.filter(models.FieldPlayer.season == season)
         return query.order_by(desc(models.FieldPlayer.goals)).limit(limit).all()
 
-    def get_field_players(self, skip: int, limit: int, club_id: Optional[int], name: Optional[str], position: Optional[str]) -> List[models.FieldPlayer]:
+    def get_field_players(self, skip: int, limit: int, club_id: Optional[int], name: Optional[str], position: Optional[str], season: Optional[int] = None) -> List[models.FieldPlayer]:
         query = self.db.query(models.FieldPlayer)
         if club_id:
             query = query.filter(models.FieldPlayer.club_id == club_id)
@@ -69,14 +71,18 @@ class AthleteRepository(IAthleteRepository):
             query = query.filter(models.FieldPlayer.name.ilike(f"%{name}%"))
         if position:
             query = query.filter(models.FieldPlayer.position == position)
+        if season is not None:
+            query = query.filter(models.FieldPlayer.season == season)
         return query.offset(skip).limit(limit).all()
 
-    def get_goalkeepers(self, skip: int, limit: int, club_id: Optional[int], name: Optional[str]) -> List[models.Goalkeeper]:
+    def get_goalkeepers(self, skip: int, limit: int, club_id: Optional[int], name: Optional[str], season: Optional[int] = None) -> List[models.Goalkeeper]:
         query = self.db.query(models.Goalkeeper)
         if club_id:
             query = query.filter(models.Goalkeeper.club_id == club_id)
         if name:
             query = query.filter(models.Goalkeeper.name.ilike(f"%{name}%"))
+        if season is not None:
+            query = query.filter(models.Goalkeeper.season == season)
         return query.offset(skip).limit(limit).all()
 
     def count_total_athletes(self) -> int:
@@ -84,7 +90,7 @@ class AthleteRepository(IAthleteRepository):
         total_goalkeepers = self.db.query(models.Goalkeeper).count()
         return total_field_players + total_goalkeepers
 
-    def get_top_players_by_statistic(self, limit: int, statistic: Optional[str], club_id: Optional[int]) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
+    def get_top_players_by_statistic(self, limit: int, statistic: Optional[str], club_id: Optional[int], season: Optional[int] = None) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
         valid_statistics = [
             'goals', 'assists', 'total_shots', 'shots_on_goal',
             'goals_conceded', 'saves', 'fouls_suffered',
@@ -98,6 +104,8 @@ class AthleteRepository(IAthleteRepository):
             q = self.db.query(models.FieldPlayer).filter(getattr(models.FieldPlayer, statistic) >= 0)
             if club_id:
                 q = q.filter(models.FieldPlayer.club_id == club_id)
+            if season is not None:
+                q = q.filter(models.FieldPlayer.season == season)
             field_players = q.order_by(desc(getattr(models.FieldPlayer, statistic))).all()
 
         goalkeepers: List[models.Goalkeeper] = []
@@ -105,13 +113,15 @@ class AthleteRepository(IAthleteRepository):
             q = self.db.query(models.Goalkeeper).filter(getattr(models.Goalkeeper, statistic) >= 0)
             if club_id:
                 q = q.filter(models.Goalkeeper.club_id == club_id)
+            if season is not None:
+                q = q.filter(models.Goalkeeper.season == season)
             goalkeepers = q.order_by(desc(getattr(models.Goalkeeper, statistic))).all()
 
         all_players: List[Union[models.FieldPlayer, models.Goalkeeper]] = field_players + goalkeepers  # type: ignore[assignment]
         all_players.sort(key=lambda p: getattr(p, statistic, 0), reverse=True)
         return all_players[:limit]
 
-    def get_top_players_by_age(self, limit: int, age_filter: str, club_id: Optional[int]) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
+    def get_top_players_by_age(self, limit: int, age_filter: str, club_id: Optional[int], season: Optional[int] = None) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
         if age_filter not in ('oldest', 'youngest'):
             raise ValueError("Filtro de idade inválido. Use 'oldest' ou 'youngest'.")
 
@@ -122,11 +132,15 @@ class AthleteRepository(IAthleteRepository):
         fp_q = self.db.query(models.FieldPlayer).filter(models.FieldPlayer.age > 0)
         if club_id:
             fp_q = fp_q.filter(models.FieldPlayer.club_id == club_id)
+        if season is not None:
+            fp_q = fp_q.filter(models.FieldPlayer.season == season)
         field_players = fp_q.order_by(fp_order).all()
 
         gk_q = self.db.query(models.Goalkeeper).filter(models.Goalkeeper.age > 0)
         if club_id:
             gk_q = gk_q.filter(models.Goalkeeper.club_id == club_id)
+        if season is not None:
+            gk_q = gk_q.filter(models.Goalkeeper.season == season)
         goalkeepers = gk_q.order_by(gk_order).all()
 
         all_players: List[Union[models.FieldPlayer, models.Goalkeeper]] = field_players + goalkeepers  # type: ignore[assignment]

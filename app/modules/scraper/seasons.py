@@ -18,6 +18,19 @@ ESPN_STANDINGS_WEB_TEMPLATE = (
 ESPN_TEAM_ROSTER_URL_TEMPLATE = (
     "https://www.espn.com.br/futebol/time/elenco/_/id/{team_id}"
 )
+ESPN_TEAM_ROSTER_API_TEMPLATE = (
+    "https://site.api.espn.com/apis/site/v2/sports/soccer/{league}/teams/{team_id}/roster?season={season}"
+)
+
+
+def extract_espn_team_id(espn_url: str) -> str | None:
+    """Extrai o ID numérico do time a partir de uma URL da ESPN (web ou API)."""
+    import re
+
+    if not espn_url:
+        return None
+    match = re.search(r"/(?:id|teams)/(\d+)", espn_url)
+    return match.group(1) if match else None
 
 DEFAULT_SEASON = 2026
 SUPPORTED_SEASONS = (2025, 2026, 2027)

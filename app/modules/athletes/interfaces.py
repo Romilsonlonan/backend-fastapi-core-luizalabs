@@ -36,15 +36,15 @@ class IAthleteRepository(ABC):
         pass
 
     @abstractmethod
-    def get_top_goal_scorers(self, limit: int, position: Optional[str], club_id: Optional[int]) -> List[models.FieldPlayer]:
+    def get_top_goal_scorers(self, limit: int, position: Optional[str], club_id: Optional[int], season: Optional[int] = None) -> List[models.FieldPlayer]:
         pass
 
     @abstractmethod
-    def get_field_players(self, skip: int, limit: int, club_id: Optional[int], name: Optional[str], position: Optional[str]) -> List[models.FieldPlayer]:
+    def get_field_players(self, skip: int, limit: int, club_id: Optional[int], name: Optional[str], position: Optional[str], season: Optional[int] = None) -> List[models.FieldPlayer]:
         pass
 
     @abstractmethod
-    def get_goalkeepers(self, skip: int, limit: int, club_id: Optional[int], name: Optional[str]) -> List[models.Goalkeeper]:
+    def get_goalkeepers(self, skip: int, limit: int, club_id: Optional[int], name: Optional[str], season: Optional[int] = None) -> List[models.Goalkeeper]:
         pass
 
     @abstractmethod
@@ -52,11 +52,11 @@ class IAthleteRepository(ABC):
         pass
 
     @abstractmethod
-    def get_top_players_by_statistic(self, limit: int, statistic: Optional[str], club_id: Optional[int]) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
+    def get_top_players_by_statistic(self, limit: int, statistic: Optional[str], club_id: Optional[int], season: Optional[int] = None) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
         pass
 
     @abstractmethod
-    def get_top_players_by_age(self, limit: int, age_filter: str, club_id: Optional[int]) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
+    def get_top_players_by_age(self, limit: int, age_filter: str, club_id: Optional[int], season: Optional[int] = None) -> List[Union[models.FieldPlayer, models.Goalkeeper]]:
         pass
 
     @abstractmethod

@@ -109,6 +109,80 @@ async def sync_clubs_from_espn(
         **result,
     }
 
+@router.post("/sync-all-players")
+async def sync_all_clubs_players(
+    season: Optional[int] = Query(
+        default=None,
+        description="Temporada do Brasileirão (2025, 2026 ou 2027). Padrão: temporada atual.",
+    ),
+    service: ClubService = Depends(get_club_service),
+    scraper_service=Depends(get_scraper_service),
+):
+    """Importa automaticamente os atletas da ESPN para todos os clubes cadastrados com espn_url."""
+    clubs = service.get_clubs(skip=0, limit=200)
+    total_new = 0
+    total_updated = 0
+    clubs_synced = 0
+    errors = []
+
+    for club in clubs:
+        if not club.espn_url:
+            continue
+        try:
+            res = await scraper_service.scrape_club_players(club.espn_url, club.id, season=season)
+            total_new += res.get("new_count", 0)
+            total_updated += res.get("updated_count", 0)
+            clubs_synced += 1
+        except Exception as exc:
+            errors.append({"club": club.name, "error": str(exc)})
+
+    return {
+        "message": f"Sincronização de atletas concluída para {clubs_synced} clubes.",
+        "clubs_synced": clubs_synced,
+        "new_count": total_new,
+        "updated_count": total_updated,
+        "total_count": total_new + total_updated,
+        "errors": errors,
+    }
+
+@router.get("/seasons-sync-status")
+def get_seasons_sync_status(
+    db: Session = Depends(get_db),
+    service: ClubService = Depends(get_club_service),
+):
+    """Retorna o status de sincronização de atletas por temporada (2025, 2026 e 2027)."""
+    from ... import models
+    from ..scraper.seasons import list_season_history
+
+    clubs_count = service.get_total_count()
+    seasons_status = []
+
+    for item in list_season_history():
+        season_year = item["season"]
+        gk_count = (
+            db.query(models.Goalkeeper)
+            .filter(models.Goalkeeper.season == season_year)
+            .count()
+        )
+        fp_count = (
+            db.query(models.FieldPlayer)
+            .filter(models.FieldPlayer.season == season_year)
+            .count()
+        )
+        total = gk_count + fp_count
+        seasons_status.append({
+            **item,
+            "goalkeepers_count": gk_count,
+            "field_players_count": fp_count,
+            "total_athletes": total,
+            "is_synced": total > 0,
+        })
+
+    return {
+        "clubs_count": clubs_count,
+        "seasons": seasons_status,
+    }
+
 @router.get("/{club_id}", response_model=schemas.ClubResponse)
 def read_club(
     club_id: int, 
@@ -166,6 +240,7 @@ def get_total_clubs_count(
 @router.post("/{club_id}/scrape_players")
 async def scrape_club_players_frontend_path(
     club_id: int,
+    season: Optional[int] = Query(default=None, description="Temporada (ex: 2025, 2026, 2027)"),
     scraper_service = Depends(get_scraper_service),
     club_service: ClubService = Depends(get_club_service),
 ):
@@ -177,7 +252,7 @@ async def scrape_club_players_frontend_path(
         raise HTTPException(status_code=400, detail="URL da ESPN não configurada.")
     
     # Chama o serviço de scraping
-    return await scraper_service.scrape_club_players(club.espn_url, club_id)
+    return await scraper_service.scrape_club_players(club.espn_url, club_id, season=season)
 
 @router.post("/{club_id}/training_routines")
 async def add_training_routine_frontend_path(
