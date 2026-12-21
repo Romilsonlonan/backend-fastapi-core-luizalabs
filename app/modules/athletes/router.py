@@ -67,35 +67,38 @@ def delete_nutritional_plan(
 @router.get("/field_players/", response_model=List[schemas.FieldPlayerResponse])
 def read_field_players(
     skip: int = 0,
-    limit: int = 100,
+    limit: int = 2000,
     club_id: Optional[int] = None,
     name: Optional[str] = None,
     position: Optional[str] = None,
+    season: Optional[int] = None,
     service: AthleteService = Depends(get_athlete_service),
     current_user: schemas.User = Depends(get_current_active_user),
 ):
-    return service.get_field_players(skip, limit, club_id, name, position)
+    return service.get_field_players(skip, limit, club_id, name, position, season)
 
 @router.get("/goalkeepers/", response_model=List[schemas.GoalkeeperResponse])
 def read_goalkeepers(
     skip: int = 0,
-    limit: int = 100,
+    limit: int = 2000,
     club_id: Optional[int] = None,
     name: Optional[str] = None,
+    season: Optional[int] = None,
     service: AthleteService = Depends(get_athlete_service),
     current_user: schemas.User = Depends(get_current_active_user),
 ):
-    return service.get_goalkeepers(skip, limit, club_id, name)
+    return service.get_goalkeepers(skip, limit, club_id, name, season)
 
 @router.get("/statistics/top_goal_scorers/", response_model=List[schemas.FieldPlayerResponse])
 def get_top_goal_scorers(
     limit: int = 7,
     position: Optional[str] = None,
     club_id: Optional[int] = None,
+    season: Optional[int] = None,
     service: AthleteService = Depends(get_athlete_service),
     current_user: schemas.User = Depends(get_current_active_user),
 ):
-    return service.get_top_goal_scorers(limit, position, club_id)
+    return service.get_top_goal_scorers(limit, position, club_id, season)
 
 @router.get("/statistics/total_athletes_count/", response_model=schemas.TotalCountResponse)
 def get_total_athletes_count(
@@ -110,17 +113,19 @@ def get_top_players_by_statistic(
     limit: int = 7,
     statistic: str = None,
     club_id: Optional[int] = None,
+    season: Optional[int] = None,
     service: AthleteService = Depends(get_athlete_service),
     current_user: schemas.User = Depends(get_current_active_user),
 ):
-    return service.get_top_players_by_statistic(limit, statistic, club_id)
+    return service.get_top_players_by_statistic(limit, statistic, club_id, season)
 
 @router.get("/statistics/top_players_by_age/", response_model=List[Union[schemas.FieldPlayerResponse, schemas.GoalkeeperResponse]])
 def get_top_players_by_age(
     limit: int = 7,
     age_filter: str = 'oldest',
     club_id: Optional[int] = None,
+    season: Optional[int] = None,
     service: AthleteService = Depends(get_athlete_service),
     current_user: schemas.User = Depends(get_current_active_user),
 ):
-    return service.get_top_players_by_age(limit, age_filter, club_id)
+    return service.get_top_players_by_age(limit, age_filter, club_id, season)

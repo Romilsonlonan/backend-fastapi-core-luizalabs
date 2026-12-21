@@ -39,23 +39,23 @@ class AthleteService:
             raise NotFoundException("Plano nutricional não encontrado")
         return True
 
-    def get_top_goal_scorers(self, limit: int = 7, position: Optional[str] = None, club_id: Optional[int] = None):
-        return self.repository.get_top_goal_scorers(limit, position, club_id)
+    def get_top_goal_scorers(self, limit: int = 7, position: Optional[str] = None, club_id: Optional[int] = None, season: Optional[int] = None):
+        return self.repository.get_top_goal_scorers(limit, position, club_id, season)
 
-    def get_field_players(self, skip: int = 0, limit: int = 100, club_id: Optional[int] = None, name: Optional[str] = None, position: Optional[str] = None):
-        return self.repository.get_field_players(skip, limit, club_id, name, position)
+    def get_field_players(self, skip: int = 0, limit: int = 2000, club_id: Optional[int] = None, name: Optional[str] = None, position: Optional[str] = None, season: Optional[int] = None):
+        return self.repository.get_field_players(skip, limit, club_id, name, position, season)
 
-    def get_goalkeepers(self, skip: int = 0, limit: int = 100, club_id: Optional[int] = None, name: Optional[str] = None):
-        return self.repository.get_goalkeepers(skip, limit, club_id, name)
+    def get_goalkeepers(self, skip: int = 0, limit: int = 2000, club_id: Optional[int] = None, name: Optional[str] = None, season: Optional[int] = None):
+        return self.repository.get_goalkeepers(skip, limit, club_id, name, season)
 
     def get_total_athletes_count(self) -> int:
         return self.repository.count_total_athletes()
 
-    def get_top_players_by_statistic(self, limit: int = 7, statistic: Optional[str] = None, club_id: Optional[int] = None):
-        return self.repository.get_top_players_by_statistic(limit, statistic, club_id)
+    def get_top_players_by_statistic(self, limit: int = 7, statistic: Optional[str] = None, club_id: Optional[int] = None, season: Optional[int] = None):
+        return self.repository.get_top_players_by_statistic(limit, statistic, club_id, season)
 
-    def get_top_players_by_age(self, limit: int = 7, age_filter: str = 'oldest', club_id: Optional[int] = None):
-        return self.repository.get_top_players_by_age(limit, age_filter, club_id)
+    def get_top_players_by_age(self, limit: int = 7, age_filter: str = 'oldest', club_id: Optional[int] = None, season: Optional[int] = None):
+        return self.repository.get_top_players_by_age(limit, age_filter, club_id, season)
 
     def get_athletes_with_health_data(self, skip: int = 0, limit: int = 100):
         return self.repository.get_athletes_with_health_data(skip, limit)
