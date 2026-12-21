@@ -16,6 +16,10 @@ class IClubRepository(ABC):
         pass
 
     @abstractmethod
+    def get_by_name(self, name: str) -> Optional[models.Club]:
+        pass
+
+    @abstractmethod
     def get_with_players(self, club_id: int) -> Optional[models.Club]:
         pass
 

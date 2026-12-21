@@ -68,14 +68,33 @@ class AppointmentRepository(IAppointmentRepository):
             models.Availability.user_id == user_id,
             models.Availability.day_of_week == day_of_week
         ).first()
-        
+
         if db_availability:
             for key, value in availability_data.items():
                 setattr(db_availability, key, value)
         else:
             db_availability = models.Availability(user_id=user_id, day_of_week=day_of_week, **availability_data)
             self.db.add(db_availability)
-        
+
         self.db.commit()
         self.db.refresh(db_availability)
         return db_availability
+
+    def seed_initial_data(self) -> None:
+        """Insere serviços e locais padrão caso ainda não existam."""
+        if self.db.query(models.Service).count() == 0:
+            self.db.add_all([
+                models.Service(name="Consulta Inicial", duration=60, price=250.0, description="Primeira consulta para avaliação geral."),
+                models.Service(name="Retorno", duration=30, price=150.0, description="Consulta de acompanhamento."),
+                models.Service(name="Avaliação Nutricional", duration=45, price=200.0, description="Medições e bioimpedância."),
+                models.Service(name="Consultoria Esportiva", duration=90, price=400.0, description="Planejamento de alta performance."),
+            ])
+
+        if self.db.query(models.Location).count() == 0:
+            self.db.add_all([
+                models.Location(name="Consultório Principal", address="Av. Paulista, 1000", is_online=False),
+                models.Location(name="Centro de Treinamento", address="Rua do Futebol, 500", is_online=False),
+                models.Location(name="Atendimento Online", address="Google Meet / Zoom", is_online=True),
+            ])
+
+        self.db.commit()

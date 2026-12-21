@@ -3,8 +3,9 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from .database import SessionLocal
-from . import crud_modules as crud, schemas
+from . import schemas
 from .security import decode_access_token
+from .modules.users.repository import UserRepository
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
@@ -32,7 +33,7 @@ async def get_current_user(
     if email is None:
         raise credentials_exception
 
-    user = crud.get_user_by_email(db, email=email)
+    user = UserRepository(db).get_by_email(email)
     if user is None:
         raise credentials_exception
 

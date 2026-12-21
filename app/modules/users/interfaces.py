@@ -2,6 +2,7 @@ from abc import ABC, abstractmethod
 from datetime import datetime
 from typing import List, Optional
 
+
 from ... import models
 
 class IUserRepository(ABC):
@@ -43,4 +44,14 @@ class IUserRepository(ABC):
 
     @abstractmethod
     def delete(self, db_user: models.User) -> bool:
+        pass
+
+    @abstractmethod
+    def update_subscription(self, user_id: int, status: str) -> Optional[models.User]:
+        pass
+
+    @abstractmethod
+    def get_or_create_admin(
+        self, email: str, name: str, hashed_password: str, profession: str = "Administrador"
+    ) -> models.User:
         pass

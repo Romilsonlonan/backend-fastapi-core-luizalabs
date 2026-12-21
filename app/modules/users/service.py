@@ -78,6 +78,9 @@ class UserService:
     def get_users(self, skip: int = 0, limit: int = 100):
         return self.repository.get_all(skip, limit)
 
+    def update_subscription(self, user_id: int, status: str):
+        return self.repository.update_subscription(user_id, status)
+
     def request_password_reset(self, email: str) -> None:
         user = self.repository.get_by_email(email.lower())
         if not user:

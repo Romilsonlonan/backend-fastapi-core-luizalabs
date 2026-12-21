@@ -35,7 +35,12 @@ class TotalCountResponse(BaseModel):
     total_count: int
 
 
-class Goalkeeper(BaseModel):
+# ---------------------------------------------------------------------------
+# Base compartilhada — campos comuns a Goleiros e Jogadores de Campo
+# ---------------------------------------------------------------------------
+
+class _AthleteAliasBase(BaseModel):
+    """Campos comuns com aliases ESPN usados nos schemas de leitura (scraper)."""
     name: str = Field(..., alias="Nome")
     position: str = Field(..., alias="POS")
     age: int = Field(..., alias="Idade")
@@ -44,116 +49,91 @@ class Goalkeeper(BaseModel):
     nationality: Optional[str] = Field(None, alias="NAC")
     games: Optional[int] = Field(0, alias="J")
     substitutions: Optional[int] = Field(0, alias="SUB")
+    assists: Optional[int] = Field(0, alias="A")
+    fouls_committed: Optional[int] = Field(0, alias="FC")
+    fouls_suffered: Optional[int] = Field(0, alias="FS")
+    yellow_cards: Optional[int] = Field(0, alias="CA")
+    red_cards: Optional[int] = Field(0, alias="CV")
+
+    class Config:
+        from_attributes = True
+
+
+class AthleteCreateBase(BaseModel):
+    """Campos comuns a GoalkeeperCreate e FieldPlayerCreate."""
+    name: str
+    position: str
+    age: int
+    height: Optional[float] = None
+    weight: Optional[float] = None
+    nationality: Optional[str] = None
+    games: Optional[int] = 0
+    substitutions: Optional[int] = 0
+    assists: Optional[int] = 0
+    fouls_committed: Optional[int] = 0
+    fouls_suffered: Optional[int] = 0
+    yellow_cards: Optional[int] = 0
+    red_cards: Optional[int] = 0
+    club_id: int
+
+
+class AthleteUpdateBase(BaseModel):
+    """Campos comuns a GoalkeeperUpdate e FieldPlayerUpdate."""
+    name: Optional[str] = None
+    position: Optional[str] = None
+    age: Optional[int] = None
+    height: Optional[float] = None
+    weight: Optional[float] = None
+    nationality: Optional[str] = None
+    games: Optional[int] = None
+    substitutions: Optional[int] = None
+    assists: Optional[int] = None
+    fouls_committed: Optional[int] = None
+    fouls_suffered: Optional[int] = None
+    yellow_cards: Optional[int] = None
+    red_cards: Optional[int] = None
+    club_id: Optional[int] = None
+
+
+# ---------------------------------------------------------------------------
+# Goleiro
+# ---------------------------------------------------------------------------
+
+class Goalkeeper(_AthleteAliasBase):
     saves: Optional[int] = Field(0, alias="D")
     goals_conceded: Optional[int] = Field(0, alias="GS")
-    assists: Optional[int] = Field(0, alias="A")
-    fouls_committed: Optional[int] = Field(0, alias="FC")
-    fouls_suffered: Optional[int] = Field(0, alias="FS")
-    yellow_cards: Optional[int] = Field(0, alias="CA")
-    red_cards: Optional[int] = Field(0, alias="CV")
-
-    class Config:
-        from_attributes = True
 
 
-class GoalkeeperCreate(BaseModel):
-    name: str
-    position: str
-    age: int
-    height: Optional[float] = None
-    weight: Optional[float] = None
-    nationality: Optional[str] = None
-    games: Optional[int] = 0
-    substitutions: Optional[int] = 0
+class GoalkeeperCreate(AthleteCreateBase):
     saves: Optional[int] = 0
     goals_conceded: Optional[int] = 0
-    assists: Optional[int] = 0
-    fouls_committed: Optional[int] = 0
-    fouls_suffered: Optional[int] = 0
-    yellow_cards: Optional[int] = 0
-    red_cards: Optional[int] = 0
-    club_id: int
 
 
-class GoalkeeperUpdate(BaseModel):
-    name: Optional[str] = None
-    position: Optional[str] = None
-    age: Optional[int] = None
-    height: Optional[float] = None
-    weight: Optional[float] = None
-    nationality: Optional[str] = None
-    games: Optional[int] = None
-    substitutions: Optional[int] = None
+class GoalkeeperUpdate(AthleteUpdateBase):
     saves: Optional[int] = None
     goals_conceded: Optional[int] = None
-    assists: Optional[int] = None
-    fouls_committed: Optional[int] = None
-    fouls_suffered: Optional[int] = None
-    yellow_cards: Optional[int] = None
-    red_cards: Optional[int] = None
-    club_id: Optional[int] = None
 
 
-class FieldPlayer(BaseModel):
-    name: str = Field(..., alias="Nome")
-    position: str = Field(..., alias="POS")
-    age: int = Field(..., alias="Idade")
-    height: Optional[float] = Field(None, alias="Alt")
-    weight: Optional[float] = Field(None, alias="P")
-    nationality: Optional[str] = Field(None, alias="NAC")
-    games: Optional[int] = Field(0, alias="J")
-    substitutions: Optional[int] = Field(0, alias="SUB")
+# ---------------------------------------------------------------------------
+# Jogador de Campo
+# ---------------------------------------------------------------------------
+
+class FieldPlayer(_AthleteAliasBase):
     goals: Optional[int] = Field(0, alias="G")
-    assists: Optional[int] = Field(0, alias="A")
     total_shots: Optional[int] = Field(0, alias="TC")
     shots_on_goal: Optional[int] = Field(0, alias="CG")
-    fouls_committed: Optional[int] = Field(0, alias="FC")
-    fouls_suffered: Optional[int] = Field(0, alias="FS")
-    yellow_cards: Optional[int] = Field(0, alias="CA")
-    red_cards: Optional[int] = Field(0, alias="CV")
-
-    class Config:
-        from_attributes = True
 
 
-class FieldPlayerCreate(BaseModel):
-    name: str
-    position: str
-    age: int
-    height: Optional[float] = None
-    weight: Optional[float] = None
-    nationality: Optional[str] = None
-    games: Optional[int] = 0
-    substitutions: Optional[int] = 0
+class FieldPlayerCreate(AthleteCreateBase):
     goals: Optional[int] = 0
-    assists: Optional[int] = 0
     total_shots: Optional[int] = 0
     shots_on_goal: Optional[int] = 0
-    fouls_committed: Optional[int] = 0
-    fouls_suffered: Optional[int] = 0
-    yellow_cards: Optional[int] = 0
-    red_cards: Optional[int] = 0
-    club_id: int
 
 
-class FieldPlayerUpdate(BaseModel):
-    name: Optional[str] = None
-    position: Optional[str] = None
-    age: Optional[int] = None
-    height: Optional[float] = None
-    weight: Optional[float] = None
-    nationality: Optional[str] = None
-    games: Optional[int] = None
-    substitutions: Optional[int] = None
+class FieldPlayerUpdate(AthleteUpdateBase):
     goals: Optional[int] = None
-    assists: Optional[int] = None
     total_shots: Optional[int] = None
     shots_on_goal: Optional[int] = None
-    fouls_committed: Optional[int] = None
-    fouls_suffered: Optional[int] = None
-    yellow_cards: Optional[int] = None
-    red_cards: Optional[int] = None
-    club_id: Optional[int] = None
 
 
 class AthleteScrapeResponse(BaseModel):
@@ -234,7 +214,8 @@ class ClubSimpleResponse(BaseModel):
         from_attributes = True
 
 
-class GoalkeeperResponse(BaseModel):
+class AthleteResponseBase(BaseModel):
+    """Campos comuns às respostas de Goleiro e Jogador de Campo."""
     id: int
     name: str
     position: str
@@ -244,14 +225,13 @@ class GoalkeeperResponse(BaseModel):
     nationality: Optional[str]
     games: Optional[int]
     substitutions: Optional[int]
-    saves: Optional[int]
-    goals_conceded: Optional[int]
     assists: Optional[int]
     fouls_committed: Optional[int]
     fouls_suffered: Optional[int]
     yellow_cards: Optional[int]
     red_cards: Optional[int]
     club_id: int
+    # Dados de saúde
     body_fat: Optional[float] = None
     muscle_mass: Optional[float] = None
     hdl: Optional[float] = None
@@ -263,34 +243,15 @@ class GoalkeeperResponse(BaseModel):
         from_attributes = True
 
 
-class FieldPlayerResponse(BaseModel):
-    id: int
-    name: str
-    position: str
-    age: int
-    height: Optional[float]
-    weight: Optional[float]
-    nationality: Optional[str]
-    games: Optional[int]
-    substitutions: Optional[int]
-    goals: Optional[int]
-    assists: Optional[int]
-    total_shots: Optional[int]
-    shots_on_goal: Optional[int]
-    fouls_committed: Optional[int]
-    fouls_suffered: Optional[int]
-    yellow_cards: Optional[int]
-    red_cards: Optional[int]
-    club_id: int
-    body_fat: Optional[float] = None
-    muscle_mass: Optional[float] = None
-    hdl: Optional[float] = None
-    ldl: Optional[float] = None
-    total_cholesterol: Optional[float] = None
-    triglycerides: Optional[float] = None
+class GoalkeeperResponse(AthleteResponseBase):
+    saves: Optional[int] = None
+    goals_conceded: Optional[int] = None
 
-    class Config:
-        from_attributes = True
+
+class FieldPlayerResponse(AthleteResponseBase):
+    goals: Optional[int] = None
+    total_shots: Optional[int] = None
+    shots_on_goal: Optional[int] = None
 
 
 class ClubResponse(BaseModel):

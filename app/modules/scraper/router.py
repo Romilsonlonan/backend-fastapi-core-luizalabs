@@ -1,9 +1,11 @@
-from typing import List, Union
-from fastapi import APIRouter, Depends, HTTPException
+from typing import List, Optional, Union
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
+from ...config import settings
 from ...dependencies import get_db
 from ...core.container import DIContainer
 from ... import schemas
+from .seasons import list_season_history
 from .service import ScraperService
 from ..clubs.service import ClubService
 
@@ -44,13 +46,23 @@ async def scrape_players(
             raise HTTPException(status_code=503, detail=str(e))
         raise HTTPException(status_code=500, detail=f"Erro no scraping: {str(e)}")
 
+@router.get("/brasileirao-seasons")
+async def get_brasileirao_seasons():
+    """Retorna o histórico de URLs da ESPN e as temporadas suportadas (2025, 2026 e 2027)."""
+    return {
+        "default_season": settings.DEFAULT_SEASON,
+        "seasons": list_season_history(),
+    }
+
+
 @router.post("/brasileirao-leaderboard")
 async def scrape_brasileirao_leaderboard(
-    db: Session = Depends(get_db)
+    season: Optional[int] = Query(
+        default=None,
+        description="Temporada do Brasileirão (2025, 2026 ou 2027). Padrão: temporada atual configurada.",
+    ),
+    db: Session = Depends(get_db),
+    scraper_service: ScraperService = Depends(get_scraper_service),
 ):
-    """
-    Endpoint para raspar a classificação do Brasileirão.
-    Restaurado usando a lógica original para garantir funcionamento imediato.
-    """
-    from ...scraper_api import scrape_brasileirao_leaderboard as legacy_scrape
-    return await legacy_scrape(db)
+    """Obtém a classificação do Brasileirão na ESPN para a temporada informada."""
+    return await scraper_service.scrape_brasileirao_leaderboard(db, season=season)

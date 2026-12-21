@@ -1,5 +1,5 @@
 from typing import List, Optional, Union
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from ...dependencies import get_current_active_user, get_db
@@ -105,33 +105,22 @@ def get_total_athletes_count(
     total_count = service.get_total_athletes_count()
     return {"total_count": total_count}
 
-@router.get("/statistics/total_clubs_count/", response_model=schemas.TotalCountResponse)
-def get_total_clubs_count(
-    db: Session = Depends(get_db),
-    current_user: schemas.User = Depends(get_current_active_user),
-):
-    from ..clubs.repository import ClubRepository
-    repo = ClubRepository(db)
-    return {"total_count": repo.count()}
-
 @router.get("/statistics/top_players_by_statistic/", response_model=List[Union[schemas.FieldPlayerResponse, schemas.GoalkeeperResponse]])
 def get_top_players_by_statistic(
     limit: int = 7,
     statistic: str = None,
     club_id: Optional[int] = None,
-    db: Session = Depends(get_db),
+    service: AthleteService = Depends(get_athlete_service),
     current_user: schemas.User = Depends(get_current_active_user),
 ):
-    from ...crud_modules.athletes_common import get_top_players_by_statistic as legacy_get_top
-    return legacy_get_top(db, limit=limit, statistic=statistic, club_id=club_id)
+    return service.get_top_players_by_statistic(limit, statistic, club_id)
 
 @router.get("/statistics/top_players_by_age/", response_model=List[Union[schemas.FieldPlayerResponse, schemas.GoalkeeperResponse]])
 def get_top_players_by_age(
     limit: int = 7,
     age_filter: str = 'oldest',
     club_id: Optional[int] = None,
-    db: Session = Depends(get_db),
+    service: AthleteService = Depends(get_athlete_service),
     current_user: schemas.User = Depends(get_current_active_user),
 ):
-    from ...crud_modules.athletes_common import get_top_players_by_age as legacy_get_age
-    return legacy_get_age(db, limit=limit, age_filter=age_filter, club_id=club_id)
+    return service.get_top_players_by_age(limit, age_filter, club_id)

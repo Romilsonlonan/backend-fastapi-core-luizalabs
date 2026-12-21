@@ -1,6 +1,7 @@
 from datetime import date
 from typing import List, Optional
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from ...database import SessionLocal
@@ -20,6 +21,10 @@ def get_scraper_service(db: Session = Depends(get_db)):
 def get_training_service(db: Session = Depends(get_db)):
     return DIContainer.get_training_service(db)
 
+class SyncEspnClubsRequest(BaseModel):
+    espn_ids: Optional[List[str]] = None
+
+
 @router.post("/", response_model=schemas.ClubResponse)
 async def create_club(
     name: str = Form(...),
@@ -29,6 +34,7 @@ async def create_club(
     br_titles: Optional[int] = Form(0),
     training_center: Optional[str] = Form(None),
     espn_url: Optional[str] = Form(None),
+    shield_image_url: Optional[str] = Form(None),
     shield_image: Optional[UploadFile] = File(None),
     banner_image: Optional[UploadFile] = File(None),
     service: ClubService = Depends(get_club_service),
@@ -42,7 +48,12 @@ async def create_club(
         training_center=training_center,
         espn_url=espn_url,
     )
-    return await service.create_club(club_data, shield_image, banner_image)
+    return await service.create_club(
+        club_data,
+        shield_image,
+        banner_image,
+        shield_image_url=shield_image_url,
+    )
 
 @router.get("/", response_model=List[schemas.ClubResponse])
 def read_clubs(
@@ -51,6 +62,52 @@ def read_clubs(
     service: ClubService = Depends(get_club_service)
 ):
     return service.get_clubs(skip=skip, limit=limit)
+
+@router.get("/espn-catalog")
+async def get_espn_clubs_catalog(
+    season: Optional[int] = Query(
+        default=None,
+        description="Temporada do Brasileirão (2025, 2026 ou 2027). Padrão: temporada atual.",
+    ),
+    service: ClubService = Depends(get_club_service),
+    scraper_service=Depends(get_scraper_service),
+):
+    """Lista todos os clubes do Brasileirão na ESPN indicando quais já estão cadastrados no banco."""
+    catalog = await scraper_service.fetch_espn_clubs_catalog(season=season)
+    enriched_teams = service.enrich_espn_catalog_with_registration(catalog["teams"])
+    registered_count = sum(1 for t in enriched_teams if t["is_registered"])
+    return {
+        "season": catalog["season"],
+        "status": catalog["status"],
+        "url": catalog["url"],
+        "web_url": catalog["web_url"],
+        "total_count": len(enriched_teams),
+        "registered_count": registered_count,
+        "teams": enriched_teams,
+    }
+
+@router.post("/sync-espn")
+async def sync_clubs_from_espn(
+    season: Optional[int] = Query(
+        default=None,
+        description="Temporada do Brasileirão (2025, 2026 ou 2027). Padrão: temporada atual.",
+    ),
+    payload: Optional[SyncEspnClubsRequest] = Body(default=None),
+    service: ClubService = Depends(get_club_service),
+    scraper_service=Depends(get_scraper_service),
+):
+    """Sincroniza automaticamente os clubes do Brasileirão da ESPN (todos ou selecionados) sem duplicar."""
+    catalog = await scraper_service.fetch_espn_clubs_catalog(season=season)
+    selected_ids = payload.espn_ids if payload else None
+    result = service.sync_clubs_from_espn_catalog(
+        catalog["teams"],
+        selected_espn_ids=selected_ids,
+    )
+    return {
+        "message": f"Sincronização de clubes da temporada {catalog['season']} concluída.",
+        "season": catalog["season"],
+        **result,
+    }
 
 @router.get("/{club_id}", response_model=schemas.ClubResponse)
 def read_club(
@@ -104,8 +161,7 @@ def get_total_clubs_count(
     service: ClubService = Depends(get_club_service),
     current_user: schemas.User = Depends(get_current_active_user),
 ):
-    count = service.repository.count()
-    return {"total_count": count}
+    return {"total_count": service.get_total_count()}
 
 @router.post("/{club_id}/scrape_players")
 async def scrape_club_players_frontend_path(

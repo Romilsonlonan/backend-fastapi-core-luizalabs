@@ -1,10 +1,10 @@
 from datetime import date
 from sqlalchemy import Column, Date, Float, ForeignKey, Integer, String, DateTime, Boolean
-from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
-Base = declarative_base()
+# Base é definida em database.py — fonte única de verdade para os metadados
+from .database import Base
 
 
 class User(Base):

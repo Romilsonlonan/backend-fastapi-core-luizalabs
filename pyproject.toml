@@ -16,16 +16,18 @@ dependencies = [
     "sqlalchemy",
     "alembic",
     "pydantic[email]",
-    "pydantic-settings", # Added for BaseSettings
-    "python-dotenv",
-    "dotenv (>=0.9.9,<0.10.0)",
-    "beautifulsoup4", # For web scraping
-    "requests", # For making HTTP requests
-    "pandera", # For data validation
-    "pandas", # For DataFrame operations with Pandera
+    "pydantic-settings",
+    "psycopg2-binary",     # Driver PostgreSQL para produção
+    "beautifulsoup4",      # Web scraping
+    "requests",            # HTTP requests
+    "httpx",               # HTTP async client (também para testes)
+    "pandera",             # Validação de dados
+    "pandas",              # DataFrame com Pandera
     "loguru (>=0.7.3,<0.8.0)",
     "stripe (>=14.1.0,<15.0.0)",
-    "taskipy (>=1.14.1,<2.0.0)"
+    "taskipy (>=1.14.1,<2.0.0)",
+    "scikit-learn (>=1.4.0,<2.0.0)",
+    "numpy (>=1.26.0,<3.0.0)"
 ]
 package-mode = false
 
@@ -100,4 +102,10 @@ select = ['I', 'F', 'E', 'W', 'PL', 'PT']
 
 [tool.ruff.format]
 preview = true
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+markers = [
+    "live_espn: testes de integração ao vivo contra a API pública da ESPN",
+]
 quote-style = 'single'
