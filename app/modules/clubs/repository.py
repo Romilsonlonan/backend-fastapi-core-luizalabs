@@ -1,3 +1,4 @@
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 from ... import models, schemas
 from .interfaces import IClubRepository
@@ -21,6 +22,13 @@ class ClubRepository(IClubRepository):
 
     def get_by_id(self, club_id: int):
         return self.db.query(models.Club).filter(models.Club.id == club_id).first()
+
+    def get_by_name(self, name: str):
+        return (
+            self.db.query(models.Club)
+            .filter(func.lower(models.Club.name) == name.strip().lower())
+            .first()
+        )
 
     def get_with_players(self, club_id: int):
         club = self.get_by_id(club_id)

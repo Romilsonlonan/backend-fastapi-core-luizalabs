@@ -225,3 +225,195 @@ class ScraperService:
             return float(clean) if clean else 0.0
         except:
             return 0.0
+
+    async def scrape_brasileirao_leaderboard(self, db=None, season: Optional[int] = None) -> dict:
+        """Obtém a classificação do Brasileirão na ESPN para a temporada informada (2025, 2026, 2027)."""
+        from datetime import datetime
+        from ...config import settings
+        from .seasons import get_season_entry
+
+        target_season = season if season is not None else settings.DEFAULT_SEASON
+        try:
+            season_entry = get_season_entry(target_season)
+        except ValueError as e:
+            raise DomainException(str(e))
+
+        logger.info(
+            f"Obtendo classificação do Brasileirão | temporada={target_season} | url={season_entry.api_url}"
+        )
+
+        try:
+            response = requests.get(season_entry.api_url, headers=self.headers, timeout=15)
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as e:
+            logger.error(f"Erro ao acessar API de classificação da ESPN ({target_season}): {e}")
+            raise InfrastructureException(f"Erro ao acessar ESPN: {str(e)}")
+
+        classificacao = self._parse_standings_from_api(payload, db)
+
+        return {
+            "message": f"Classificação do Brasileirão {target_season} obtida com sucesso",
+            "season": target_season,
+            "status": season_entry.status,
+            "url": season_entry.api_url,
+            "web_url": season_entry.web_url,
+            "classificacao": classificacao,
+            "data_atualizacao": datetime.now().isoformat(),
+            "fonte": "ESPN",
+        }
+
+    def _parse_standings_from_api(self, payload: dict, db=None) -> List[dict]:
+        """Extrai a classificação a partir do payload JSON oficial da API pública da ESPN."""
+        children = payload.get("children", [])
+        if not children:
+            return []
+
+        standings = children[0].get("standings", {})
+        entries = standings.get("entries", [])
+        if not entries:
+            return []
+
+        classificacao: List[dict] = []
+        for idx, entry in enumerate(entries, start=1):
+            team = entry.get("team", {})
+            clube_nome = (
+                team.get("displayName")
+                or team.get("name")
+                or team.get("shortDisplayName")
+                or ""
+            ).strip()
+            if not clube_nome:
+                continue
+
+            stats_map = {
+                stat.get("name"): stat.get("value", 0)
+                for stat in entry.get("stats", [])
+                if stat.get("name")
+            }
+
+            def _int_stat(key: str, default: int = 0) -> int:
+                val = stats_map.get(key, default)
+                try:
+                    return int(round(float(val))) if val is not None else default
+                except (ValueError, TypeError):
+                    return default
+
+            posicao = _int_stat("rank", idx)
+            pontos = _int_stat("points", 0)
+            jogos = _int_stat("gamesPlayed", 0)
+            vitorias = _int_stat("wins", 0)
+            empates = _int_stat("ties", 0)
+            derrotas = _int_stat("losses", 0)
+            gp = _int_stat("pointsFor", 0)
+            gc = _int_stat("pointsAgainst", 0)
+            saldo_gols = _int_stat("pointDifferential", gp - gc)
+
+            clube = None
+            if db is not None:
+                clube = db.query(models.Club).filter(models.Club.name.ilike(f"%{clube_nome}%")).first()
+
+            classificacao.append({
+                "posicao": posicao,
+                "clube_nome": clube_nome,
+                "clube_id": clube.id if clube else None,
+                "pontos": pontos,
+                "jogos": jogos,
+                "vitorias": vitorias,
+                "empates": empates,
+                "derrotas": derrotas,
+                "gols_pro": gp,
+                "gols_contra": gc,
+                "saldo_gols": saldo_gols,
+            })
+
+        classificacao.sort(key=lambda item: (item["posicao"], -item["pontos"], item["clube_nome"]))
+        return classificacao
+
+    async def fetch_espn_clubs_catalog(self, season: Optional[int] = None) -> dict:
+        """Retorna o catálogo de clubes do Brasileirão na ESPN para uma temporada."""
+        from ...config import settings
+        from .seasons import get_season_entry
+
+        target_season = season if season is not None else settings.DEFAULT_SEASON
+        try:
+            season_entry = get_season_entry(target_season)
+        except ValueError as e:
+            raise DomainException(str(e))
+
+        logger.info(
+            f"Buscando catálogo de clubes ESPN | temporada={target_season} | url={season_entry.api_url}"
+        )
+
+        try:
+            response = requests.get(season_entry.api_url, headers=self.headers, timeout=15)
+            response.raise_for_status()
+            payload = response.json()
+        except (requests.RequestException, ValueError) as e:
+            logger.error(f"Erro ao buscar catálogo de clubes ESPN ({target_season}): {e}")
+            raise InfrastructureException(f"Erro ao acessar ESPN: {str(e)}")
+
+        teams = self._parse_clubs_catalog_from_api(payload)
+        return {
+            "season": target_season,
+            "status": season_entry.status,
+            "url": season_entry.api_url,
+            "web_url": season_entry.web_url,
+            "total_count": len(teams),
+            "teams": teams,
+        }
+
+    def _parse_clubs_catalog_from_api(self, payload: dict) -> List[dict]:
+        """Extrai o catálogo de clubes (nome, sigla, escudo, URL de elenco) do payload da ESPN."""
+        from .seasons import ESPN_TEAM_ROSTER_URL_TEMPLATE, resolve_club_city
+
+        children = payload.get("children", [])
+        if not children:
+            return []
+
+        entries = children[0].get("standings", {}).get("entries", [])
+        teams: List[dict] = []
+        seen_ids: set[str] = set()
+
+        for entry in entries:
+            team = entry.get("team", {})
+            espn_id = str(team.get("id") or "").strip()
+            name = (
+                team.get("displayName")
+                or team.get("name")
+                or team.get("shortDisplayName")
+                or ""
+            ).strip()
+            if not name:
+                continue
+            if espn_id and espn_id in seen_ids:
+                continue
+            if espn_id:
+                seen_ids.add(espn_id)
+
+            raw_abbr = (team.get("abbreviation") or name[:3]).strip().upper()
+            initials = re.sub(r"[^A-Z0-9]", "", raw_abbr)[:3] or name[:3].upper()
+
+            logos = team.get("logos") or []
+            shield_image_url = logos[0].get("href") if logos and isinstance(logos[0], dict) else None
+
+            espn_url = (
+                ESPN_TEAM_ROSTER_URL_TEMPLATE.format(team_id=espn_id)
+                if espn_id
+                else None
+            )
+
+            teams.append({
+                "espn_id": espn_id or name.lower(),
+                "name": name,
+                "short_name": (team.get("shortDisplayName") or name).strip(),
+                "initials": initials,
+                "city": resolve_club_city(name),
+                "shield_image_url": shield_image_url,
+                "espn_url": espn_url,
+            })
+
+        teams.sort(key=lambda t: t["name"].lower())
+        return teams
+
+
