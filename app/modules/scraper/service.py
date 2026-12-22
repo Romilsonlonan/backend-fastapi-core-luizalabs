@@ -1,11 +1,13 @@
-import httpx
 import re
-from bs4 import BeautifulSoup
-from typing import List, Tuple, Optional, Union, Dict
+from typing import List, Optional
+
+import httpx
 from loguru import logger
-from ... import models, schemas
+
+from ... import models
+from ...core.exceptions import DomainException, InfrastructureException
 from ..athletes.interfaces import IAthleteRepository
-from ...core.exceptions import InfrastructureException, DomainException
+
 
 class ScraperService:
     def __init__(self, athlete_repository: IAthleteRepository):
@@ -53,21 +55,19 @@ class ScraperService:
                 f"Nenhum dado de atleta encontrado na ESPN para a temporada {target_season}."
             )
 
-        new_count = 0
-        updated_count = 0
-
-        for (name, is_gk), data in accumulated_players.items():
+        goalkeepers_data: list[dict] = []
+        field_players_data: list[dict] = []
+        for (_, is_gk), data in accumulated_players.items():
             data["club_id"] = club_id
             data["season"] = target_season
             if is_gk:
-                is_new = self._save_goalkeeper(data)
+                goalkeepers_data.append(data)
             else:
-                is_new = self._save_field_player(data)
+                field_players_data.append(data)
 
-            if is_new:
-                new_count += 1
-            else:
-                updated_count += 1
+        new_count, updated_count = self.athlete_repository.upsert_athletes_batch(
+            goalkeepers_data, field_players_data
+        )
 
         return {
             "new_count": new_count,
@@ -199,145 +199,10 @@ class ScraperService:
 
         return parsed
 
-    def _save_goalkeeper(self, data: dict) -> bool:
-        from ... import models
-        existing = self.athlete_repository.db.query(models.Goalkeeper).filter(
-            models.Goalkeeper.name == data["name"],
-            models.Goalkeeper.club_id == data["club_id"],
-            models.Goalkeeper.season == data.get("season", 2026),
-        ).first()
-        
-        is_new = False
-        if existing:
-            for key, value in data.items():
-                setattr(existing, key, value)
-            self.athlete_repository.db.add(existing)
-        else:
-            new_gk = models.Goalkeeper(**data)
-            self.athlete_repository.db.add(new_gk)
-            is_new = True
-        self.athlete_repository.db.commit()
-        return is_new
-
-    def _save_field_player(self, data: dict) -> bool:
-        from ... import models
-        existing = self.athlete_repository.db.query(models.FieldPlayer).filter(
-            models.FieldPlayer.name == data["name"],
-            models.FieldPlayer.club_id == data["club_id"],
-            models.FieldPlayer.season == data.get("season", 2026),
-        ).first()
-        
-        is_new = False
-        if existing:
-            for key, value in data.items():
-                setattr(existing, key, value)
-            self.athlete_repository.db.add(existing)
-        else:
-            new_fp = models.FieldPlayer(**data)
-            self.athlete_repository.db.add(new_fp)
-            is_new = True
-        self.athlete_repository.db.commit()
-        return is_new
-
-    def _extract_player_from_row(self, row, is_goalkeeper: bool, header_map: dict) -> Optional[dict]:
-        cols = row.find_all("td")
-        if len(cols) < 5: # Mínimo de colunas para ser válido
-            return None
-
-        name_text = cols[0].text.strip()
-        # Limpeza de nome (remove números de camisa grudados)
-        name = re.sub(r'\d+$', '', name_text).strip()
-        
-        try:
-            def get_val(possible_headers, default=0, is_float=False):
-                for h in possible_headers:
-                    if h in header_map:
-                        idx = header_map[h]
-                        if idx < len(cols):
-                            val_text = cols[idx].text.strip()
-                            return self._parse_float(val_text, "") if is_float else self._parse_int(val_text)
-                return default
-
-            # Extração robusta de nacionalidade
-            nationality = "N/A"
-            if "NAC" in header_map or "NAT" in header_map:
-                idx = header_map.get("NAC") or header_map.get("NAT")
-                if idx < len(cols):
-                    cell = cols[idx]
-                    text = cell.text.strip()
-                    img = cell.find("img")
-                    if img:
-                        nationality = img.get("title") or img.get("alt") or text
-                    else:
-                        nationality = text
-            
-            if not nationality or nationality.strip() in ["", "--", "0", "N / D"]:
-                nationality = "N/A"
-
-            data = {
-                "name": name,
-                "age": get_val(["IDADE", "AGE"]),
-                "height": get_val(["ALT", "HT", "ALT"], 0.0, True),
-                "weight": get_val(["WT", "P"], 0.0, True),
-                "nationality": nationality.strip(),
-                "games": get_val(["J", "P", "APP"]),
-                "substitutions": get_val(["SUB", "SB"]),
-            }
-
-            if is_goalkeeper:
-                data.update({
-                    "position": "Goleiro",
-                    "saves": get_val(["S", "D", "SV", "SAVES"]),
-                    "goals_conceded": get_val(["GC", "GS", "GA"]),
-                    "assists": get_val(["A", "AST"]),
-                    "fouls_committed": get_val(["FC"]),
-                    "fouls_suffered": get_val(["FA", "FS"]),
-                    "yellow_cards": get_val(["YC", "CA"]),
-                    "red_cards": get_val(["RC", "CV"]),
-                })
-            else:
-                pos_raw = cols[header_map["POS"]].get_text(strip=True) if "POS" in header_map and header_map["POS"] < len(cols) else ""
-                position_map = {"D": "Defensor", "M": "Meio-Campista", "A": "Atacante"}
-                data.update({
-                    "position": position_map.get(pos_raw, pos_raw or "Jogador"),
-                    "goals": get_val(["G", "GLS"]),
-                    "assists": get_val(["A", "AST"]),
-                    "total_shots": get_val(["TC", "SH"]),
-                    "shots_on_goal": get_val(["CG", "ST"]),
-                    "fouls_committed": get_val(["FC"]),
-                    "fouls_suffered": get_val(["FA", "FS"]),
-                    "yellow_cards": get_val(["YC", "CA"]),
-                    "red_cards": get_val(["RC", "CV"]),
-                })
-            
-            # Log para depuração
-            logger.debug(f"Atleta extraído: {data['name']} | G={data.get('goals', 0)} | A={data.get('assists', 0)} | FC={data.get('fouls_committed', 0)} | FS={data.get('fouls_suffered', 0)} | YC={data.get('yellow_cards', 0)} | RC={data.get('red_cards', 0)}")
-            
-            return data
-        except Exception as e:
-            logger.debug(f"Pulando linha devido a erro de parse: {e}")
-            return None
-
-    def _parse_int(self, text: str) -> int:
-        try:
-            clean = re.sub(r"[^\d]", "", text)
-            return int(clean) if clean else 0
-        except:
-            return 0
-
-    def _parse_float(self, text: str, unit: str) -> float:
-        try:
-            if not text or text.strip() in ["", "--"]:
-                return 0.0
-            # Remove any non-numeric characters except dot and comma
-            clean = re.sub(r"[^\d.,]", "", text).replace(",", ".")
-            return float(clean) if clean else 0.0
-        except:
-            return 0.0
-
     async def scrape_brasileirao_leaderboard(self, db=None, season: Optional[int] = None) -> dict:
         """Obtém a classificação do Brasileirão na ESPN para a temporada informada (2025, 2026, 2027)."""
         from datetime import datetime
+
         from ...config import settings
         from .seasons import get_season_entry
 
@@ -384,10 +249,10 @@ class ScraperService:
         if not entries:
             return []
 
-        clubs_by_name: List[tuple[str, int]] = []
+        clubs_by_name: List[tuple[str, int, Optional[str]]] = []
         if db is not None:
             clubs_by_name = [
-                (club.name.lower(), club.id)
+                (club.name.lower(), club.id, club.shield_image_url)
                 for club in db.query(models.Club).all()
                 if club.name
             ]
@@ -427,17 +292,23 @@ class ScraperService:
             gc = _int_stat("pointsAgainst", 0)
             saldo_gols = _int_stat("pointDifferential", gp - gc)
 
+            logos = team.get("logos") or []
+            espn_logo = logos[0].get("href") if logos and isinstance(logos[0], dict) else None
+
             clube_id = None
+            db_shield = None
             clube_nome_lower = clube_nome.lower()
-            for club_name_lower, club_id in clubs_by_name:
-                if clube_nome_lower in club_name_lower:
+            for club_name_lower, club_id, club_shield in clubs_by_name:
+                if clube_nome_lower in club_name_lower or club_name_lower in clube_nome_lower:
                     clube_id = club_id
+                    db_shield = club_shield
                     break
 
             classificacao.append({
                 "posicao": posicao,
                 "clube_nome": clube_nome,
                 "clube_id": clube_id,
+                "shield_image_url": db_shield or espn_logo,
                 "pontos": pontos,
                 "jogos": jogos,
                 "vitorias": vitorias,
