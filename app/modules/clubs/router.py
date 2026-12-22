@@ -1,14 +1,24 @@
 from datetime import date
 from typing import List, Optional
-from fastapi import APIRouter, Body, Depends, File, Form, HTTPException, Query, UploadFile, status
+
+from fastapi import (
+    APIRouter,
+    Body,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    UploadFile,
+    status,
+)
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
-from ...database import SessionLocal
 from ... import schemas
-from .service import ClubService
-from ...dependencies import get_current_active_user, get_db
 from ...core.container import DIContainer
+from ...dependencies import get_current_active_user, get_db
+from .service import ClubService
 
 router = APIRouter(prefix="/clubs", tags=["Clubs"])
 
@@ -17,6 +27,9 @@ def get_club_service(db: Session = Depends(get_db)) -> ClubService:
 
 def get_scraper_service(db: Session = Depends(get_db)):
     return DIContainer.get_scraper_service(db)
+
+def get_thesportsdb_photo_service(db: Session = Depends(get_db)):
+    return DIContainer.get_thesportsdb_photo_service(db)
 
 def get_training_service(db: Session = Depends(get_db)):
     return DIContainer.get_training_service(db)
@@ -147,40 +160,34 @@ async def sync_all_clubs_players(
 
 @router.get("/seasons-sync-status")
 def get_seasons_sync_status(
-    db: Session = Depends(get_db),
     service: ClubService = Depends(get_club_service),
 ):
     """Retorna o status de sincronização de atletas por temporada (2025, 2026 e 2027)."""
-    from ... import models
-    from ..scraper.seasons import list_season_history
+    return service.get_seasons_sync_status()
 
-    clubs_count = service.get_total_count()
-    seasons_status = []
-
-    for item in list_season_history():
-        season_year = item["season"]
-        gk_count = (
-            db.query(models.Goalkeeper)
-            .filter(models.Goalkeeper.season == season_year)
-            .count()
-        )
-        fp_count = (
-            db.query(models.FieldPlayer)
-            .filter(models.FieldPlayer.season == season_year)
-            .count()
-        )
-        total = gk_count + fp_count
-        seasons_status.append({
-            **item,
-            "goalkeepers_count": gk_count,
-            "field_players_count": fp_count,
-            "total_athletes": total,
-            "is_synced": total > 0,
-        })
-
+@router.post("/{club_id}/enrich-photos")
+async def enrich_club_athlete_photos(
+    club_id: int,
+    season: Optional[int] = Query(
+        default=None,
+        description="Temporada opcional (2025, 2026 ou 2027). Se omitida, atualiza todas as temporadas do clube.",
+    ),
+    force: bool = Query(
+        default=False,
+        description="Se true, rebusca fotos mesmo para atletas que já possuem photo_url.",
+    ),
+    service: ClubService = Depends(get_club_service),
+    photo_service=Depends(get_thesportsdb_photo_service),
+):
+    """Enriquece as fotos dos atletas (goleiros e linha) de um clube usando a API TheSportsDB."""
+    club = service.get_club_by_id(club_id)
+    result = await photo_service.enrich_club_photos(club, season=season, force=force)
     return {
-        "clubs_count": clubs_count,
-        "seasons": seasons_status,
+        "message": (
+            f"Fotos de {club.name}: {result['photos_found']} novas encontradas "
+            f"({result['already_had_photo']} já tinham foto, {result['rows_updated']} registros atualizados)."
+        ),
+        **result,
     }
 
 @router.get("/{club_id}", response_model=schemas.ClubResponse)

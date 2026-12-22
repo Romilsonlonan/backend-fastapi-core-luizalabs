@@ -6,6 +6,7 @@ from ..modules.athletes.service import AthleteService
 from ..modules.training.repository import TrainingRepository
 from ..modules.training.service import TrainingService
 from ..modules.scraper.service import ScraperService
+from ..modules.scraper.thesportsdb_service import TheSportsDBPhotoService
 from ..modules.payments.service import PaymentService
 from ..modules.appointments.repository import AppointmentRepository
 from ..modules.appointments.service import AppointmentService
@@ -41,6 +42,10 @@ class DIContainer:
     def get_scraper_service(db: Session) -> ScraperService:
         athlete_repository = AthleteRepository(db)
         return ScraperService(athlete_repository)
+
+    @staticmethod
+    def get_thesportsdb_photo_service(db: Session) -> TheSportsDBPhotoService:
+        return TheSportsDBPhotoService(db)
 
     @staticmethod
     def get_appointment_service(db: Session) -> AppointmentService:

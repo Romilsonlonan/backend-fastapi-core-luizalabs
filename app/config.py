@@ -70,6 +70,15 @@ class Settings(BaseSettings):
     DEFAULT_SEASON: int = 2026
 
     # =========================================================
+    # 🖼️ TheSportsDB (Fotos de Atletas)
+    # =========================================================
+    # Chave pública gratuita padrão: '123' (limite 30 req/min).
+    # Com chave privada (Premium), libera elenco completo em 1 chamada por clube.
+    THESPORTSDB_API_KEY: str = '123'
+    THESPORTSDB_BASE_URL: str = 'https://www.thesportsdb.com/api/v1/json'
+    THESPORTSDB_REQUEST_DELAY_SECONDS: float = 0.25
+
+    # =========================================================
     # ⚙️ Propriedades computadas
     # =========================================================
     @property
