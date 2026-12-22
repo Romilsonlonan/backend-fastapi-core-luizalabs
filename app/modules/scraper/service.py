@@ -1,4 +1,4 @@
-import requests
+import httpx
 import re
 from bs4 import BeautifulSoup
 from typing import List, Tuple, Optional, Union, Dict
@@ -39,11 +39,12 @@ class ScraperService:
                 season=target_season,
             )
             try:
-                response = requests.get(api_url, headers=self.headers, timeout=20)
-                response.raise_for_status()
-                payload = response.json()
+                async with httpx.AsyncClient(headers=self.headers, timeout=20) as client:
+                    response = await client.get(api_url)
+                    response.raise_for_status()
+                    payload = response.json()
                 accumulated_players = self._parse_roster_from_api(payload)
-            except (requests.RequestException, ValueError) as e:
+            except (httpx.HTTPError, ValueError) as e:
                 logger.error(f"Erro ao acessar API de elenco da ESPN ({api_url}): {e}")
                 raise InfrastructureException(f"Erro ao acessar a ESPN: {str(e)}")
 
@@ -351,10 +352,11 @@ class ScraperService:
         )
 
         try:
-            response = requests.get(season_entry.api_url, headers=self.headers, timeout=15)
-            response.raise_for_status()
-            payload = response.json()
-        except (requests.RequestException, ValueError) as e:
+            async with httpx.AsyncClient(headers=self.headers, timeout=15) as client:
+                response = await client.get(season_entry.api_url)
+                response.raise_for_status()
+                payload = response.json()
+        except (httpx.HTTPError, ValueError) as e:
             logger.error(f"Erro ao acessar API de classificação da ESPN ({target_season}): {e}")
             raise InfrastructureException(f"Erro ao acessar ESPN: {str(e)}")
 
@@ -381,6 +383,14 @@ class ScraperService:
         entries = standings.get("entries", [])
         if not entries:
             return []
+
+        clubs_by_name: List[tuple[str, int]] = []
+        if db is not None:
+            clubs_by_name = [
+                (club.name.lower(), club.id)
+                for club in db.query(models.Club).all()
+                if club.name
+            ]
 
         classificacao: List[dict] = []
         for idx, entry in enumerate(entries, start=1):
@@ -417,14 +427,17 @@ class ScraperService:
             gc = _int_stat("pointsAgainst", 0)
             saldo_gols = _int_stat("pointDifferential", gp - gc)
 
-            clube = None
-            if db is not None:
-                clube = db.query(models.Club).filter(models.Club.name.ilike(f"%{clube_nome}%")).first()
+            clube_id = None
+            clube_nome_lower = clube_nome.lower()
+            for club_name_lower, club_id in clubs_by_name:
+                if clube_nome_lower in club_name_lower:
+                    clube_id = club_id
+                    break
 
             classificacao.append({
                 "posicao": posicao,
                 "clube_nome": clube_nome,
-                "clube_id": clube.id if clube else None,
+                "clube_id": clube_id,
                 "pontos": pontos,
                 "jogos": jogos,
                 "vitorias": vitorias,
@@ -454,10 +467,11 @@ class ScraperService:
         )
 
         try:
-            response = requests.get(season_entry.api_url, headers=self.headers, timeout=15)
-            response.raise_for_status()
-            payload = response.json()
-        except (requests.RequestException, ValueError) as e:
+            async with httpx.AsyncClient(headers=self.headers, timeout=15) as client:
+                response = await client.get(season_entry.api_url)
+                response.raise_for_status()
+                payload = response.json()
+        except (httpx.HTTPError, ValueError) as e:
             logger.error(f"Erro ao buscar catálogo de clubes ESPN ({target_season}): {e}")
             raise InfrastructureException(f"Erro ao acessar ESPN: {str(e)}")
 
